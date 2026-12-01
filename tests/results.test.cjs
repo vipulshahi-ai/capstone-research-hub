@@ -15,7 +15,7 @@ const draft={id:'test-exp-a',owner:'Aman Kaushal',recordType:'Experiment Evidenc
 const first=save(draft);assert.equal(first.Revision,1);assert.equal(first['First Submitted At'],'');
 assert.equal(save(draft).Revision,1);assert.equal(audit.length,1,'identical retries must not add audit rows');
 assert.throws(()=>save({...draft,title:'Changed',revision:0}),/changed/i);
-assert.throws(()=>save({...draft,revision:1,workStatus:'Submitted'}),/approved Final Team Version/);
+assert.throws(()=>save({...draft,revision:1,workStatus:'Submitted'}),/Complete question/);
 const method={'Record ID':'method-final','Project ID':'SoAI-424','Submission Type':'Final Team Version','Final Team Approval':'Approved',Revision:1};data.Methodology.push(method);
 const complete={...draft,revision:1,methodologyId:'method-final',workStatus:'Submitted',stage:'Final',question:'Q',dataRecord:'Data',controls:'Matched controls',protocol:'Protocol',sample:'7 independent videos',projectData:'Frozen split',projectEvaluation:'Ground truth',projectValidity:'Small sample',findings:'Measured',failures:'One negative case',limitations:'Small sample',claimOutcome:'Mixed evidence',evidenceUrl:'https://drive.google.com/drive/folders/test',metrics:JSON.stringify([{metric:'Recall@1',unit:'0-1',scenario:'7 test videos',baselineName:'Fixed chunks',direction:'Higher is better',baseline:0,proposed:0.5,uncertainty:'Per-video variation in raw file'}])};
 const submitted=save(complete);assert.equal(submitted.Revision,2);assert.ok(submitted['First Submitted At']);assert.equal(metricRows[0][13],'','zero baseline must not produce infinity');
@@ -23,12 +23,24 @@ assert.throws(()=>save({...complete,revision:2,owner:'Vedant Kasaudhan'}),/keeps
 data['Result Analysis'][0]['Guide Approval']='Revise';data['Result Analysis'][0]['Guide Feedback']='Explain failures';
 assert.throws(()=>save({...complete,revision:2,findings:'New finding'}),/changes/);
 const revised=save({...complete,revision:2,findings:'New finding',changes:'Added failure evidence'});assert.equal(revised['Guide Approval'],'Pending');assert.equal(revised['Guide Feedback'],'Explain failures');assert.ok(history.some(h=>h.row['Guide Approval']==='Revise'));
+// Submission is independent of earlier-step status; approval and evidence checks remain separate.
+const oldSetup=data['Project Setup'];
+for(const setup of [[],[{'Project ID':'SoAI-424','Setup Status':'In progress','Guide Approval':'Revise'}]]){
+ data['Project Setup']=setup;
+ method['Final Team Approval']='Pending';
+ assert.equal(save({...complete,id:'parallel-'+setup.length,revision:0})['Work Status'],'Submitted');
+}
+assert.equal(save({...complete,id:'parallel-no-method',revision:0,methodologyId:''})['Work Status'],'Submitted');
+assert.throws(()=>save({...complete,id:'bad-method',revision:0,methodologyId:'other-team-method'}),/from this team/);
+assert.throws(()=>save({...complete,id:'missing-evidence',revision:0,evidenceUrl:''}),/Complete evidenceUrl/);
+data['Project Setup']=oldSetup; method['Final Team Approval']='Approved';
 const analysis={id:'analysis-a',owner:'Aman Kaushal',recordType:'Individual Analysis',title:'Aman analysis',workStatus:'Submitted',methodologyId:'method-final',question:'Q',linkedIds:'test-exp-a',contribution:'Implemented and tested',findings:'Explained',failures:'Documented',limitations:'Small sample',claimOutcome:'Mixed evidence',evidenceUrl:'https://example.org/results'};
 save(analysis);assert.throws(()=>save({...analysis,id:'duplicate-a'}),/already exists/);
-assert.throws(()=>save({...analysis,id:'analysis-v',owner:'Vedant Kasaudhan'}),/own experiment/);
 const team={...analysis,id:'team-result',recordType:'Final Team Synthesis',teamCheck:'Both members reviewed this synthesis'};
 assert.throws(()=>save(team),/Vedant.*individual analysis/);
-save({...complete,id:'test-exp-v',owner:'Vedant Kasaudhan',revision:0});save({...analysis,id:'analysis-v',owner:'Vedant Kasaudhan',linkedIds:'test-exp-v'});
+// A real shared team experiment supports both students; their analysis ownership stays separate.
+assert.equal(save({...analysis,id:'analysis-v',owner:'Vedant Kasaudhan'})['Owner'],'Vedant Kasaudhan');
+save({...complete,id:'test-exp-v',owner:'Vedant Kasaudhan',revision:0});save({...analysis,id:'analysis-v',owner:'Vedant Kasaudhan',revision:1,linkedIds:'test-exp-v'});
 const final=save({...team,linkedIds:'test-exp-a, test-exp-v'});assert.equal(final['Record Type'],'Final Team Synthesis');assert.ok(JSON.parse(final['Source Revisions'])['analysis-v']);
 assert.throws(()=>save({...team,id:'team-duplicate'}),/already exists/);
 data['Result Analysis'].find(r=>r['Record ID']==='test-exp-v').Revision=2;

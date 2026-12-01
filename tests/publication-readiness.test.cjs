@@ -46,3 +46,8 @@ assert.equal(ctx.saveRecord('SoAI-424','saveDraft',draft)['Paper Section'],'Intr
 assert.throws(()=>ctx.saveRecord('SoAI-424','saveDraft',{...draft,id:'duplicate-section'}),/already has/i);
 
 console.log('Publication readiness and paper-draft validation passed.');
+
+// A complete workspace can request review without waiting for final-method approval.
+data.Methodology[0]['Final Team Approval']='Pending';
+assert.equal(ctx.saveRecord('SoAI-424','saveSetup',{...workspace,revision:1,configuration:'Updated complete configuration'})['Guide Approval'],'Pending');
+assert.equal(ctx.saveRecord('SoAI-424','saveSetup',{...workspace,revision:2,methodologyId:'',configuration:'Method not yet linked'})['Guide Approval'],'Pending');
