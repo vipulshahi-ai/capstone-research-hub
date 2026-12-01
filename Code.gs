@@ -97,16 +97,16 @@ function authorize(r){
 function ownerAllowed(id,owner){if(!records('Students').some(r=>r['Project ID']===id&&r.Role==='Student'&&r.Name===owner))throw new Error('Select a student from this team.');}
 function selectProject(name,id){return records(name).filter(r=>r['Project ID']===id);}
 function loadProject(id){return{papers:selectProject('Papers',id),reviews:selectProject('Literature Review',id),problems:selectProject('Research Problems',id),searches:selectProject('Search Log',id),gaps:selectProject('Research Gaps',id),methodologies:selectProject('Methodology',id),setups:selectProject('Project Setup',id),results:selectProject('Result Analysis',id),publications:selectProject('Publication Readiness',id),drafts:selectProject('Paper Draft Tracker',id),interactions:selectProject('Interactions',id)};}
-function doGet(){return jsonResponse({ok:true,version:3,message:'My Capstone Guide API. Team access required for records.'});}
+function doGet(){return jsonResponse({ok:true,version:3,capabilities:['results-v1','parallel-submissions-v1'],message:'My Capstone Guide API. Team access required for records.'});}
 function doPost(e){
  const lock=LockService.getScriptLock();
  try{
   const r=JSON.parse(e.postData.contents),access=authorize(r),id=access.projectId;
   if(!lock.tryLock(25000))throw new Error('Tracker busy. Retry shortly.');
-  if(r.action==='loadProject')return jsonResponse({ok:true,version:3,capabilities:['results-v1'],readOnly:access.readOnly,data:loadProject(id)});
+  if(r.action==='loadProject')return jsonResponse({ok:true,version:3,capabilities:['results-v1','parallel-submissions-v1'],readOnly:access.readOnly,data:loadProject(id)});
   if(access.readOnly)throw new Error('Guide access is read-only. Use the guide tracker for approval and feedback.');
   const record=saveRecord(id,r.action,r.payload||{});SpreadsheetApp.flush();
-  return jsonResponse({ok:true,version:3,capabilities:['results-v1'],record:record,data:loadProject(id)});
+  return jsonResponse({ok:true,version:3,capabilities:['results-v1','parallel-submissions-v1'],record:record,data:loadProject(id)});
  }catch(error){return jsonResponse({ok:false,error:error.message});}
  finally{if(lock.hasLock())lock.releaseLock();}
 }
@@ -170,8 +170,7 @@ function saveRecord(projectId,action,p){
   const ready=p.status==='Ready for guide review';
   const method=selectProject('Methodology',projectId).find(r=>String(r['Record ID'])===String(p.methodologyId)&&r['Submission Type']==='Final Team Version');
   if(p.methodologyId&&!method)throw new Error('Choose an existing Final Team Version of the methodology.');
-  if(ready&&(!method||method['Final Team Approval']!=='Approved'))throw new Error('Choose the approved Final Team Version of the methodology before guide review.');
-  if(ready)requireFields(p,['methodologyId','repositoryUrl','checkpointUrl','readme','environmentFile','configuration','evidenceUrl','roles']);
+  if(ready)requireFields(p,['repositoryUrl','checkpointUrl','readme','environmentFile','configuration','evidenceUrl','roles']);
   if(p.repositoryUrl){requireUrl(p.repositoryUrl);if(!p.repositoryUrl.startsWith('https://github.com/'))throw new Error('Use the team GitHub repository link.');}
   if(p.checkpointUrl){requireUrl(p.checkpointUrl);if(!p.checkpointUrl.startsWith('https://github.com/')||!/\/commit\/|\/releases\/tag\//.test(p.checkpointUrl))throw new Error('Use the exact GitHub commit or release URL for this checkpoint.');}
   if(p.evidenceUrl)requireUrl(p.evidenceUrl,true);
@@ -269,15 +268,14 @@ function saveResultRecord(projectId,p){
  if(experiment&&(!['Pilot','Final'].includes(p.stage)||!['Measured results','Failed or blocked'].includes(p.execution)))throw new Error('Choose the experiment stage and outcome.');
  const method=selectProject('Methodology',projectId).find(r=>r['Record ID']===p.methodologyId&&r['Submission Type']==='Final Team Version');
  if(p.methodologyId&&!method)throw new Error('Choose a final methodology from this team.');
- if(submitted&&(!method||method['Final Team Approval']!=='Approved'))throw new Error('An approved Final Team Version of the methodology is required. Save In progress until it is approved.');
- const setup=selectProject('Project Setup',projectId)[0];
- if(submitted&&(!setup||setup['Setup Status']!=='Ready for guide review'))throw new Error('Complete Step 7 and mark the reproducible workspace Ready for guide review before submitting result analysis.');
+ // Students may submit later steps while earlier steps await completion or guide review.
+ // Preserve evidence validation and same-team provenance; guide approval remains separate.
  if(p.evidenceUrl)requireUrl(p.evidenceUrl);if(p.codeUrl)requireUrl(p.codeUrl);
  const metrics=experiment?validatedResultMetrics(p.metrics,submitted):[],linkedIds=String(p.linkedIds||'').split(',').map(x=>x.trim()).filter(Boolean),sources={};
  if(method)sources[method['Record ID']]=method.Revision;
  const linked=linkedIds.map(id=>teamRows.find(r=>r['Record ID']===id&&r['Record Type']==='Experiment Evidence'));
  if(linked.some(r=>!r))throw new Error('Choose experiment evidence from this team.');
- if(p.recordType==='Individual Analysis'&&linked.some(r=>r.Owner!==p.owner))throw new Error('Link your own experiment records. Describe collaboration in your contribution.');
+ // Team experiments may support both students' analyses; each student must explain their own contribution.
  linked.forEach(r=>sources[r['Record ID']]=r.Revision);
  if(submitted){
   requireFields(p,['question','findings','failures','limitations','claimOutcome','evidenceUrl']);
@@ -290,17 +288,17 @@ function saveResultRecord(projectId,p){
    if(metrics.some(m=>!m.uncertainty.trim()))throw new Error('For each metric, describe variation/uncertainty or explain why it is unavailable.');
   }else{
    if(!linked.length)throw new Error('Select the experiment evidence supporting this analysis.');
-   if(linked.some(r=>r['Work Status']!=='Submitted'||r['Methodology ID']!==p.methodologyId||Number(r['Methodology Revision'])!==Number(method.Revision)))throw new Error('Submit current experiment evidence under this final methodology first.');
+   if(linked.some(r=>r['Work Status']!=='Submitted'||String(r['Methodology ID']||'')!==String(p.methodologyId||'')||Number(r['Methodology Revision']||0)!==Number(method&&method.Revision||0)))throw new Error('Submit current experiment evidence under the same methodology first.');
    if(p.recordType==='Individual Analysis')requireFields(p,['contribution']);
    else{
     if(p.teamCheck!=='Both members reviewed this synthesis')throw new Error('Both members must review the final synthesis before submission.');
     if(linked.some(r=>r.Stage!=='Final'))throw new Error('The final team synthesis must reference final experiments; keep pilot conclusions in individual analyses.');
     const students=records('Students').filter(r=>r['Project ID']===projectId&&r.Role==='Student').map(r=>r.Name);
     students.forEach(student=>{
-     const analysis=teamRows.find(r=>r.Owner===student&&r['Record Type']==='Individual Analysis'&&r['Work Status']==='Submitted'&&r['Methodology ID']===p.methodologyId&&Number(r['Methodology Revision'])===Number(method.Revision));
+     const analysis=teamRows.find(r=>r.Owner===student&&r['Record Type']==='Individual Analysis'&&r['Work Status']==='Submitted'&&String(r['Methodology ID']||'')===String(p.methodologyId||'')&&Number(r['Methodology Revision']||0)===Number(method&&method.Revision||0));
      if(!analysis)throw new Error(student+' must submit an individual analysis under the final methodology first.');
      let refs;try{refs=JSON.parse(analysis['Source Revisions']||'{}');}catch{throw new Error('Reopen and resubmit '+student+'’s analysis.');}
-     if(Object.entries(refs).some(([id,rev])=>{const source=id===method['Record ID']?method:teamRows.find(r=>r['Record ID']===id);return !source||String(source.Revision)!==String(rev);}))throw new Error(student+'’s analysis refers to older evidence. Update it before the team synthesis.');
+     if(Object.entries(refs).some(([id,rev])=>{const source=method&&id===method['Record ID']?method:teamRows.find(r=>r['Record ID']===id);return !source||String(source.Revision)!==String(rev);}))throw new Error(student+'’s analysis refers to older evidence. Update it before the team synthesis.');
      sources[analysis['Record ID']]=analysis.Revision;
     });
    }
@@ -321,3 +319,4 @@ function saveResultRecord(projectId,p){
  resultHistory(row,submitted?'Student submission':'Progress saved',p.owner);
  spreadsheet().getSheetByName('Portal Audit').appendRow([now,projectId,'saveResult',p.id,safeCell(p.owner),row.Revision]);return row;
 }
+
