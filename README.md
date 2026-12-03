@@ -58,3 +58,7 @@ For verification run `node --test tests`. This covers existing expandable views,
 
 Faculty milestone dates: 7 Oct problem/literature, 14 Oct methodology, 10 Nov results, 25 Nov first draft, 5 Dec viva/TRL/submission status. Results now have submission forms; first-draft and viva milestones remain a timeline.
 
+
+
+### Guide grades (3 December 2026)
+The private Guide Grades tracker holds guide marks, verified ProjectFlow marks, reasons and pending assessment tasks. loadProject returns only the authenticated team's grade and action records. Students and the guide key can read this view; no public action can save a grade. Missing marks stay Pending. Presentation and viva require direct assessment. Record a fresh university check after any grade change.

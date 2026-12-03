@@ -1,5 +1,6 @@
 // Research workflow v5. Team codes stay in Script Properties and the private tracker.
 const SCHEMAS = {
+ 'Guide Grades':["Grade ID","Project ID","Student","Milestone","Component","Maximum Mark","Guide Mark","University Mark","University Status","Assessment Status","Reason / Next Action","Evidence URL","Assessed At","University Checked At"],
  Papers:['Paper ID','Project ID','Title','Author and Year','Type','Owner','DOI or Legal Link','Relevance Rationale','Screening Status','Submitted By','Submitted At','Authors','Year','Venue','Drive Link','Screening Notes','Revision'],
  'Literature Review':['Paper ID','Project ID','Author','Year','Research Task','Algorithm or Method','Dataset','Metrics','Result','Limitations','Research Gap','Reviewer','Guide Approval','Review Status','Updated At','Revision'],
  'Research Problems':['Record ID','Project ID','Problem Statement','Motivation','Research Question','Objectives','Scope','Drive Folder','Owner','Guide Approval','Updated At','Revision'],
@@ -96,7 +97,7 @@ function authorize(r){
 }
 function ownerAllowed(id,owner){if(!records('Students').some(r=>r['Project ID']===id&&r.Role==='Student'&&r.Name===owner))throw new Error('Select a student from this team.');}
 function selectProject(name,id){return records(name).filter(r=>r['Project ID']===id);}
-function loadProject(id){return{papers:selectProject('Papers',id),reviews:selectProject('Literature Review',id),problems:selectProject('Research Problems',id),searches:selectProject('Search Log',id),gaps:selectProject('Research Gaps',id),methodologies:selectProject('Methodology',id),setups:selectProject('Project Setup',id),results:selectProject('Result Analysis',id),publications:selectProject('Publication Readiness',id),drafts:selectProject('Paper Draft Tracker',id),interactions:selectProject('Interactions',id)};}
+function loadProject(id){return{grades:selectProject('Guide Grades',id),actions:selectProject('Action Items',id),papers:selectProject('Papers',id),reviews:selectProject('Literature Review',id),problems:selectProject('Research Problems',id),searches:selectProject('Search Log',id),gaps:selectProject('Research Gaps',id),methodologies:selectProject('Methodology',id),setups:selectProject('Project Setup',id),results:selectProject('Result Analysis',id),publications:selectProject('Publication Readiness',id),drafts:selectProject('Paper Draft Tracker',id),interactions:selectProject('Interactions',id)};}
 function doGet(){return jsonResponse({ok:true,version:3,capabilities:['results-v1','parallel-submissions-v1'],message:'My Capstone Guide API. Team access required for records.'});}
 function doPost(e){
  const lock=LockService.getScriptLock();
@@ -319,4 +320,5 @@ function saveResultRecord(projectId,p){
  resultHistory(row,submitted?'Student submission':'Progress saved',p.owner);
  spreadsheet().getSheetByName('Portal Audit').appendRow([now,projectId,'saveResult',p.id,safeCell(p.owner),row.Revision]);return row;
 }
+
 

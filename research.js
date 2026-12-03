@@ -18,7 +18,7 @@ const definitions={
 const $=s=>document.querySelector(s),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function readJSON(key,fallback){try{return JSON.parse(localStorage.getItem(key))||fallback;}catch{return fallback;}}
 let team=teams.find(t=>t.id===readJSON('capstone-research-hub-v2',{}).activeProjectId)||teams[0];
-const emptyData=()=>({papers:[],reviews:[],problems:[],searches:[],gaps:[],methodologies:[],setups:[],results:[],publications:[],drafts:[],interactions:[]});
+const emptyData=()=>({grades:[],actions:[],papers:[],reviews:[],problems:[],searches:[],gaps:[],methodologies:[],setups:[],results:[],publications:[],drafts:[],interactions:[]});
 let shared=emptyData(),connected=false,busy=false,activeKind='problem',guideView=false,guideAccessCode='';
 let drafts=readJSON('capstone-research-drafts-v3',{});
 const dateToday=()=>new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
@@ -245,10 +245,25 @@ function interactionCard(row,index){
  const participants=row.Participants||'Team members',status=row['Completion Status']||'';
  return `<details class="review-card review-card-neutral"><summary><span class="review-title"><strong>${esc(date)} · ${esc(mode)} guide interaction</strong><small>${esc(previewText(row.Feedback,110))}</small></span><span class="review-summary-tags"><span class="review-chip review-chip-interaction">${esc(mode)}</span></span></summary><div class="review-card-body"><div class="review-card-meta"><span>Participants: ${esc(participants)}</span>${status?`<span>Action status: ${esc(status)}</span>`:''}</div>${recordDetails([['Discussion and feedback',row.Feedback],['Next actions, owners and due dates',row['Action Items']]])}<div class="review-card-actions"><button class="secondary" type="button" data-edit="interaction" data-index="${index}">Open interaction record</button></div></div></details>`;
 }
+
+function renderGradeRecords(){
+ const grades=(shared.grades||[]).filter(r=>r['Project ID']===team.id);
+ const actions=(shared.actions||[]).filter(r=>r['Project ID']===team.id&&r.Status!=='Complete');
+ const mark=(value,max)=>value!==''&&value!==null&&value!==undefined?esc(value)+' / '+esc(max):'Pending';
+ const cards=grades.map(row=>{
+  const pending=row['University Status']==='Pending';
+  const fields=[['Guide mark',mark(row['Guide Mark'],row['Maximum Mark'])],['University mark',mark(row['University Mark'],row['Maximum Mark'])],['University status',row['University Status']],['Next action / reason',row['Reason / Next Action']],['Assessed',displayDate(row['Assessed At'])],['University checked',displayDate(row['University Checked At'])]];
+  return `<details class="review-card review-card-${pending?'reading':'approved'}"><summary><span class="review-title"><strong>${esc(row.Student)} · ${esc(row.Component)}</strong><small>${esc(row.Milestone)}</small></span><span class="review-summary-tags"><span class="review-chip">${mark(row['University Mark'],row['Maximum Mark'])}</span></span></summary><div class="review-card-body">${recordDetails(fields)}${row['Evidence URL']?link(row['Evidence URL'],'University assessment record'):''}</div></details>`;
+ }).join('');
+ const tasks=actions.map(row=>`<details class="review-card review-card-reading"><summary><span class="review-title"><strong>${esc(row.Owner)}</strong><small>${esc(previewText(row.Action,130))}</small></span></summary><div class="review-card-body">${recordDetails([['Work to complete',row.Action],['Target date',row['Due Date']],['Status',row.Status]])}</div></details>`).join('');
+ return grades.length||actions.length?`<details open><summary>Guide assessment and grades (${grades.length})</summary><p class="helper">Open a record to see your mark and next action. Pending means the guide needs more evidence or a direct assessment. A mark does not mean the full paper is approved. This view is read-only.</p><div class="review-list">${cards||'<p>No grade records yet.</p>'}</div></details><details open><summary>Pending work and grading tasks (${actions.length})</summary><div class="review-list">${tasks||'<p>No pending tasks.</p>'}</div></details>`:'';
+}
+
 function renderRecords(){
  const groups=[['problem',problemCard,'Open each problem statement to read its full scope and guide decision. Green is approved, red needs revision, yellow is awaiting review, and grey is a retained historical draft.'],['search',searchCard,'Open a search to see its keywords, date, notes and Scholar link.'],['paper',paperCard,'Open a paper to see its source links, screening reason and full publication details.'],['review',reviewCard,'Select a paper to view its full evidence. Green is approved, red needs revision, yellow is awaiting guide review, and grey means the student is still reading.'],['gap',gapCard,'Open a synthesis to compare the evidence and read the guide decision. Red entries must be corrected and resubmitted.'],['methodology',methodologyCard,'Open the methodology package to review the proposed system, data controls, baselines, evaluation and guide decision. Red entries require revision; yellow entries await review.'],['setup',setupCard,'Use one workspace record for the approved method, team repository, exact checkpoint, repeatable environment and evidence folder.'],['publication',publicationCard,'One team record makes the paper claim, closest-paper comparison, claim limits and reproducibility evidence reviewable. The guide verifies novelty and reproducibility separately.'],['draft',draftCard,'Use one tracker record per paper section. Prepare introduction, related work and methodology now; submit results, discussion and conclusion after the evidence is ready.'],['interaction',interactionCard,'Open an interaction to read the discussion, participants and next actions.']];
  groups.splice(groups.length-1,0,['result',resultCard,'Open evidence and individual analyses, then the final team synthesis. Guide feedback remains visible after resubmission.']);
  $('#records').innerHTML=groups.map(([kind,card,help])=>{const rows=shared[definitions[kind].collection]||[];return `<details ${['problem','paper','review','methodology','setup','result'].includes(kind)?'open':''}><summary>${esc(definitions[kind].title)} (${rows.length})</summary><p class="helper review-list-help">${esc(help)}</p><div class="review-list">${rows.length?rows.map(card).join(''):'<p>No shared records yet.</p>'}</div></details>`;}).join('');
+ $('#records').innerHTML+=renderGradeRecords();
  const old=(legacy.papers||[]).filter(p=>p.projectId===team.id);
  if(old.length)$('#records').insertAdjacentHTML('beforeend',`<details><summary>Earlier browser drafts (${old.length})</summary><p>Check shared records for duplicates before submitting.</p>${old.map((p,i)=>`<p>${esc(p.title)} <button data-legacy="${i}" type="button">Review old draft</button></p>`).join('')}</details>`);
  document.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>openRecord(b.dataset.edit,shared[definitions[b.dataset.edit].collection][Number(b.dataset.index)]));
@@ -299,4 +314,5 @@ $('#export-review').onclick=()=>{
 };
 $('#export-results').onclick=exportResultReport;
 $('#access-code').value=sessionStorage.getItem('capstone-code:'+team.id)||'';updateProgress();renderRecords();renderForm('problem');
+
 
