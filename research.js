@@ -67,6 +67,20 @@ function showGuideNotice(row,recordLabel='review'){
  else notice.innerHTML=`<strong>◌ Awaiting guide review</strong><p>Your latest saved ${recordLabel} is awaiting the guide’s decision.</p>`;
 }
 function saveDraft(kind,data){drafts[draftKey(kind)]=data;localStorage.setItem('capstone-research-drafts-v3',JSON.stringify(drafts));}
+function methodologyFormRecord(data){
+ const next={...data,submissionType:String(data.submissionType||'Individual Draft').trim()||'Individual Draft'};
+ const saved=(shared.methodologies||[]).find(row=>String(row['Record ID'])===String(next.id));
+ const savedType=String(saved?.['Submission Type']||'Individual Draft').trim()||'Individual Draft';
+ // A different submission type is a separate record, never an edit to the source draft.
+ return saved&&savedType!==next.submissionType?{...next,id:crypto.randomUUID(),revision:0}:next;
+}
+function startNewRecord(kind){
+ const previous=formData();
+ drafts[draftKey(kind)+':previous']=previous;
+ const next={id:crypto.randomUUID(),revision:0,owner:team.students.includes(previous.owner)?previous.owner:team.students[0],date:dateToday(),...(kind==='methodology'?{submissionType:'Individual Draft'}:{})};
+ saveDraft(kind,next);renderForm(kind,next);
+ setMessage('#save-message','New record. I kept your previous form on this device.');
+}
 document.querySelector('main').innerHTML=`
  <section class="project-card"><div class="project-switch"><div><p class="eyebrow">THREE TEAMS · ONE GUIDED WORKFLOW</p><h2 id="team-title"></h2></div><label>Active project<select id="team-selector">${teams.map(t=>`<option value="${t.id}">${t.id} · ${esc(t.title)}</option>`).join('')}</select></label></div>
  <p>Complete one agreed final team version, set up the reproducible workspace, then record result evidence against the same method.</p>
@@ -116,6 +130,7 @@ function renderMethodologyGuidance(kind){
 }
 function renderForm(kind,data){
  activeKind=kind;showGuideNotice(null);const d=definitions[kind];data=data||drafts[draftKey(kind)]||{id:crypto.randomUUID(),revision:0,owner:team.students[0],date:dateToday()};
+ if(kind==='methodology'){const next=methodologyFormRecord(data);if(next.id!==data.id){saveDraft(kind,next);setMessage('#save-message','Separate methodology record. Your earlier submission stays unchanged.');}data=next;}
  if(kind==='result'){data={recordType:'Experiment Evidence',workStatus:'In progress',stage:'Pilot',execution:'Measured results',...data};}
  if(kind==='setup'){data={status:'In progress',...data};}
  if(kind==='publication'){data={status:'In progress',...data};}
@@ -134,10 +149,12 @@ function renderForm(kind,data){
   else control=`<input name="${f.key}" type="${f.type}" value="${esc(value)}" ${f.type==='number'?'min="1900" max="'+(new Date().getFullYear()+1)+'"':''} ${f.type==='url'?'placeholder="https://..."':''} ${f.required?'required':''}>`;
   return `<label class="${f.type==='textarea'?'wide':''}">${esc(f.label)}${control}</label>`;
  }).join('')}<label>Recorded by<select name="owner">${team.students.map(s=>`<option ${s===data.owner?'selected':''}>${esc(s)}</option>`).join('')}</select></label></div>
- ${kind==='result'&&data.recordType==='Experiment Evidence'?metricEditor(data.metrics):''}<div class="form-actions"><button type="submit" ${busy?'disabled':''}>Save</button><button type="button" id="save-draft" class="secondary">Save draft on this device</button><button type="button" id="new-record" class="secondary">New record</button>${kind==='search'?'<a id="scholar-link" target="_blank" rel="noopener noreferrer">Open Google Scholar</a>':''}</div>`;
+ ${kind==='result'&&data.recordType==='Experiment Evidence'?metricEditor(data.metrics):''}<div class="form-actions"><button type="submit" ${busy?'disabled':''}>Save</button><button type="button" id="save-draft" class="secondary">Save draft on this device</button><button type="button" id="new-record" class="secondary">New record</button>${drafts[draftKey(kind)+':previous']?'<button type="button" id="restore-previous-draft" class="secondary">Restore previous form</button>':''}${kind==='search'?'<a id="scholar-link" target="_blank" rel="noopener noreferrer">Open Google Scholar</a>':''}</div>`;
  $('#save-draft').onclick=()=>{saveDraft(kind,formData());setMessage('#save-message','Draft saved on this device');};
- $('#new-record').onclick=()=>{renderForm(kind,{id:crypto.randomUUID(),revision:0,owner:team.students[0],date:dateToday()});setMessage('#save-message','New record. Previous saved draft is retained until you start typing.');};
+ $('#new-record').onclick=()=>startNewRecord(kind);
+ if($('#restore-previous-draft'))$('#restore-previous-draft').onclick=()=>{const previous=drafts[draftKey(kind)+':previous'],current=formData();drafts[draftKey(kind)+':previous']=current;saveDraft(kind,previous);renderForm(kind,previous);setMessage('#save-message','Previous form restored. Check the submission type before saving.');};
  $('#research-form').oninput=()=>{saveDraft(kind,formData());if(kind==='search')updateScholar();};
+ if(kind==='methodology')$('#research-form [name=submissionType]').onchange=()=>{const current=formData(),next=methodologyFormRecord(current);saveDraft(kind,next);renderForm(kind,next);if(next.id!==current.id)setMessage('#save-message','Separate methodology record. Your earlier submission stays unchanged. Save when ready.');};
  if(kind==='result'){
   bindMetricEditor();
   ['recordType','workStatus','owner'].forEach(name=>{$('#research-form [name='+name+']').onchange=()=>{const p=formData();saveDraft(kind,p);renderForm(kind,p);};});
@@ -298,7 +315,7 @@ $('#connect-form').onsubmit=async e=>{
  catch(error){connected=false;setGuideView(false);guideAccessCode='';updateProgress();setMessage('#connection-message',error.message);}finally{setBusy(false);}
 };
 $('#research-form').onsubmit=async e=>{
- e.preventDefault();if(guideView){setMessage('#save-message','Guide view is read-only. Use the tracker for approval and feedback.');return;}const kind=activeKind,p=formData(),projectId=team.id;saveDraft(kind,p);
+ e.preventDefault();if(guideView){setMessage('#save-message','Guide view is read-only. Use the tracker for approval and feedback.');return;}const kind=activeKind,projectId=team.id;let p=formData();if(kind==='methodology'){const next=methodologyFormRecord(p);if(next.id!==p.id)renderForm(kind,next);p=next;}saveDraft(kind,p);
  if(kind==='methodology'&&p.submissionType==='Final Team Version'&&!String(p.comparison||'').trim()){setMessage('#save-message','Explain what was kept or changed from both individual drafts before submitting the final team version.');return;}
  setBusy(true);setMessage('#save-message','Saving and waiting for confirmation…');
  try{const r=await request(definitions[kind].action,p,projectId);shared=r.data;connected=true;p.revision=r.record.Revision;saveDraft(kind,p);updateProgress();renderRecords();renderForm(kind,p);if(['review','problem','gap','methodology','setup','result','publication','draft'].includes(kind)){const collection=shared[definitions[kind].collection],idColumn=definitions[kind].idColumn,record=collection.find(row=>row[idColumn]===p.id);showGuideNotice(record,guideRecordLabel(kind));}setMessage('#save-message','Saved');setMessage('#connection-message','Connected. Your records are up to date.');}
