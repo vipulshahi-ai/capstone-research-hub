@@ -1,0 +1,58 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const vm=require('node:vm');
+const {randomUUID}=require('node:crypto');
+const base=path.join(__dirname,'..');
+const storage=new Map(),nodes=new Map();
+let formValues={};
+const browser=vm.createContext({
+ window:{CAPSTONE_CONFIG:{}},document:{querySelector:k=>{if(!nodes.has(k))nodes.set(k,{innerHTML:'',value:'',textContent:''});return nodes.get(k)},querySelectorAll:()=>[]},
+ localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)},sessionStorage:{getItem:()=>null},crypto:{randomUUID},URL,Date,console,
+ FormData:class{constructor(){return new Map(Object.entries(formValues))}}
+});
+vm.runInContext(fs.readFileSync(path.join(base,'results.js'),'utf8'),browser);
+vm.runInContext(fs.readFileSync(path.join(base,'research.js'),'utf8'),browser);
+vm.runInContext("team={id:'SoAI-092',students:['Example Student A','Example Student B']};shared=emptyData();",browser);
+const draft={id:'individual-original',revision:2,owner:'Example Student A',submissionType:'Individual Draft',scope:'Keep my written scope'};
+browser.original=draft;
+vm.runInContext("shared.methodologies=[{'Record ID':original.id,'Submission Type':'Individual Draft',Owner:original.owner,Revision:2}];saveDraft('methodology',original);renderForm('methodology',original);",browser);
+formValues={...draft};nodes.get('#new-record').onclick();
+let persisted=JSON.parse(storage.get('capstone-research-drafts-v3'));
+const fresh=persisted['SoAI-092:methodology'];
+assert.notEqual(fresh.id,draft.id,'New record must persist a fresh ID before typing');
+assert.equal(fresh.revision,0);assert.equal(fresh.owner,draft.owner);
+assert.deepEqual(persisted['SoAI-092:methodology:previous'],draft,'Keep the previous unsaved form');
+vm.runInContext("renderForm('problem');renderForm('methodology');",browser);
+assert.ok(nodes.get('#research-form').innerHTML.includes('value="'+fresh.id+'"'),'Switching steps must not restore the old ID');
+formValues={...fresh};nodes.get('#restore-previous-draft').onclick();
+persisted=JSON.parse(storage.get('capstone-research-drafts-v3'));
+assert.equal(persisted['SoAI-092:methodology'].id,draft.id);assert.equal(persisted['SoAI-092:methodology'].scope,draft.scope);
+browser.changed={...draft,submissionType:'Final Team Version',comparison:'Combined the two plans'};
+const separate=vm.runInContext('methodologyFormRecord(changed)',browser);
+assert.notEqual(separate.id,draft.id);assert.equal(separate.revision,0);assert.equal(separate.scope,draft.scope);
+assert.equal(vm.runInContext('shared.methodologies[0].Revision',browser),2,'Do not edit or erase the source record');
+assert.equal(browser.methodologyFormRecord(draft).id,draft.id,'An ordinary revision must keep its ID');
+assert.equal(browser.methodologyFormRecord({...draft,submissionType:''}).submissionType,'Individual Draft','Legacy blank types stay individual');
+vm.runInContext("saveDraft('methodology',changed);renderForm('methodology');",browser);
+persisted=JSON.parse(storage.get('capstone-research-drafts-v3'));
+assert.notEqual(persisted['SoAI-092:methodology'].id,draft.id,'Recover a stale device draft with a changed type');
+const data={Methodology:[],Students:['Example Student A','Example Student B'].map(Name=>({Name,'Project ID':'SoAI-092',Role:'Student'}))};
+const backend=vm.createContext({console});vm.runInContext(fs.readFileSync(path.join(base,'Code.gs'),'utf8'),backend);
+backend.records=n=>data[n]||[];
+backend.put=(name,key,id,row)=>{let i=data[name].findIndex(r=>r[key]===id);if(i<0)data[name].push({...row});else data[name][i]={...data[name][i],...row};};
+backend.spreadsheet=()=>({getSheetByName:()=>({appendRow:()=>{}})});
+const payload={...draft,revision:0,scope:'Classroom test',workflow:'Workflow',dataRecord:'Consented data',method:'Face verification',baselines:'Matched baseline',evaluation:'Separate test set',metrics:'FAR and FRR',protocol:'Locked protocol',reproducibility:'Pinned environment',contribution:'Measured classroom checks',evidenceFolder:'https://drive.google.com/drive/folders/example'};
+const saved=backend.saveRecord('SoAI-092','saveMethodology',payload);assert.equal(saved['Submission Type'],'Individual Draft');
+assert.throws(()=>backend.saveRecord('SoAI-092','saveMethodology',{...payload,revision:1,submissionType:'Final Team Version',comparison:'Merged'}),/cannot change type/,'Server still protects the old draft');
+const revised=backend.saveRecord('SoAI-092','saveMethodology',{...payload,revision:1,scope:'Updated scope'});
+assert.equal(revised.Revision,2);assert.equal(revised['First Submitted At'],saved['First Submitted At']);
+data.Methodology[0]['Guide Approval']='Approved';
+backend.saveRecord('SoAI-092','saveMethodology',{...payload,id:'individual-second',owner:'Example Student B'});data.Methodology[1]['Guide Approval']='Approved';
+const finalPayload={...payload,id:separate.id,revision:0,submissionType:'Final Team Version',comparison:'Kept the common plan and explained the changes'};
+const final=backend.saveRecord('SoAI-092','saveMethodology',finalPayload);assert.equal(final['Final Team Approval'],'Pending');
+assert.equal(data.Methodology[0]['Submission Type'],'Individual Draft');assert.equal(data.Methodology.length,3);
+assert.throws(()=>backend.saveRecord('SoAI-092','saveMethodology',{...finalPayload,id:'another-final'}),/already exists/);
+data.Methodology[2]['Final Team Approval']='Approved';
+assert.throws(()=>backend.saveRecord('SoAI-092','saveMethodology',{...finalPayload,revision:1,scope:'Changed approved method'}),/approved/);
+console.log('New record persistence, draft restoration, type changes, revisions and final-team safeguards passed.');
