@@ -30,7 +30,7 @@ function guideDecision(row){
  const approval=String(row?.['Submission Type']==='Final Team Version'?row?.['Final Team Approval']||'Pending':row?.['Guide Approval']||'Pending').trim();
  if(approval==='Approved')return {approval,tone:'approved',label:'Approved'};
  if(approval==='Revise')return {approval,tone:'revise',label:'Revision required'};
- if(approval==='Superseded')return {approval,tone:'superseded',label:'Superseded'};
+ if(approval==='Superseded')return {approval,tone:'superseded',label:'History'};
  if(String(row?.['Review Status']||'').trim()==='Reading')return {approval:'Pending',tone:'reading',label:'Student work in progress'};
  return {approval:'Pending',tone:'pending',label:'Awaiting guide review'};
 }
@@ -168,6 +168,7 @@ function renderForm(kind,data){
 function updateScholar(){$('#scholar-link').href='https://scholar.google.com/scholar?q='+encodeURIComponent($('#research-form [name=query]').value);}
 function formData(){const fd=new FormData($('#research-form')),p=Object.fromEntries(fd);if(activeKind==='review')p.id=p.paperId;if(activeKind==='result'){p.linkedIds=fd.getAll('linkedIds').join(', ');p.metrics=JSON.stringify(metricsFromForm());}return p;}
 function openRecord(kind,row){
+ if(guideDecision(row).tone==='superseded'){setMessage('#save-message','History only. Open the current record.');return;}
  const d=definitions[kind],data={id:row[d.idColumn],revision:row.Revision||0,owner:row.Owner||row.Reviewer||row['Submitted By']||team.students[0]};d.fields.forEach(f=>{data[f.key]=String(row[f.column]??'');if(f.type==='date')data[f.key]=data[f.key].slice(0,10);});
  if(kind==='result')data.metrics=row['Metric Data']||'[]';
  if(kind==='paper'){data.authors=data.authors||row['Author and Year'];if(!['Screened','Rejected'].includes(data.status))data.status='Screened';}
@@ -195,14 +196,14 @@ function reviewCard(row,index){
   ['Research task',row['Research Task']],['Algorithm or method',row['Algorithm or Method']],['Dataset',row.Dataset],['Metrics',row.Metrics],['Results',row.Result],['Limitations',row.Limitations],['Relevance / research gap',row['Research Gap']]
  ];
  const sources=[paper['DOI or Legal Link']?link(paper['DOI or Legal Link'],'Open DOI / publisher source'):'' ,paper['Drive Link']?link(paper['Drive Link'],'Open Drive copy'):'' ].filter(Boolean).join(' · ');
- return `<details class="review-card review-card-${decision.tone}"><summary><span class="review-title"><strong>${esc(title)}</strong><small>${esc(author)}${row.Year?` · ${esc(row.Year)}`:''}</small></span><span class="review-summary-tags"><span class="review-chip review-chip-${reviewStatus==='Complete'?'complete':'reading'}">${esc(reviewStatus)}</span>${guideFlag(row)}</span></summary><div class="review-card-body"><div class="review-card-meta"><span>Paper ID: ${esc(row['Paper ID']||'—')}</span>${row.Reviewer?`<span>Reviewed by: ${esc(row.Reviewer)}</span>`:''}${sources?`<span>${sources}</span>`:''}</div><div class="review-detail-grid">${fields.map(([label,value])=>`<section><h4>${esc(label)}</h4><p>${esc(value||'Not recorded yet.')}</p></section>`).join('')}</div>${decision.tone==='revise'?guideFeedback(row):''}<div class="review-card-actions"><button class="secondary" type="button" data-edit="review" data-index="${index}">${decision.tone==='revise'?'Revise &amp; resubmit':'Open review'}</button></div></div></details>`;
+ return `<details class="review-card review-card-${decision.tone}"><summary><span class="review-title"><strong>${esc(title)}</strong><small>${esc(author)}${row.Year?` · ${esc(row.Year)}`:''}</small></span><span class="review-summary-tags"><span class="review-chip review-chip-${reviewStatus==='Complete'?'complete':'reading'}">${esc(reviewStatus)}</span>${guideFlag(row)}</span></summary><div class="review-card-body"><div class="review-card-meta"><span>Paper ID: ${esc(row['Paper ID']||'—')}</span>${row.Reviewer?`<span>Reviewed by: ${esc(row.Reviewer)}</span>`:''}${sources?`<span>${sources}</span>`:''}</div><div class="review-detail-grid">${fields.map(([label,value])=>`<section><h4>${esc(label)}</h4><p>${esc(value||'Not recorded yet.')}</p></section>`).join('')}</div>${['revise','superseded'].includes(decision.tone)?guideFeedback(row):''}<div class="review-card-actions"><button class="secondary" type="button" data-edit="review" data-index="${index}">${decision.tone==='revise'?'Revise &amp; resubmit':'Open review'}</button></div></div></details>`;
 }
 function gapCard(row,index){
  const decision=guideDecision(row),owner=row.Owner||'Team member',updated=displayDate(row['Updated At']);
  const fields=[
   ['Related-work synthesis',row.Synthesis],['Evidence-backed research gap',row['Research Gap']],['Proposed contribution and evaluation',row['Proposed Contribution']],['Supporting Paper IDs',row['Supporting Paper IDs']]
  ];
- return `<details class="review-card review-card-${decision.tone}"><summary><span class="review-title"><strong>${esc(previewText(row['Research Gap'],175))}</strong><small>${esc(owner)} · Research-gap synthesis${updated?` · updated ${esc(updated)}`:''}</small></span><span class="review-summary-tags"><span class="review-chip review-chip-gap">Research gap</span>${guideFlag(row)}</span></summary><div class="review-card-body"><div class="review-card-meta"><span>Submitted by: ${esc(owner)}</span>${updated?`<span>Last updated: ${esc(updated)}</span>`:''}</div><div class="review-detail-grid">${fields.map(([label,value])=>`<section><h4>${esc(label)}</h4><p>${esc(value||'Not recorded yet.')}</p></section>`).join('')}</div>${decision.tone==='revise'?guideFeedback(row,'research-gap synthesis'):''}<div class="review-card-actions"><button class="secondary" type="button" data-edit="gap" data-index="${index}">${decision.tone==='revise'?'Revise &amp; resubmit':'Open synthesis'}</button></div></div></details>`;
+ return `<details class="review-card review-card-${decision.tone}"><summary><span class="review-title"><strong>${esc(previewText(row['Research Gap'],175))}</strong><small>${esc(owner)} · Research-gap synthesis${updated?` · updated ${esc(updated)}`:''}</small></span><span class="review-summary-tags"><span class="review-chip review-chip-gap">Research gap</span>${guideFlag(row)}</span></summary><div class="review-card-body"><div class="review-card-meta"><span>Submitted by: ${esc(owner)}</span>${updated?`<span>Last updated: ${esc(updated)}</span>`:''}</div><div class="review-detail-grid">${fields.map(([label,value])=>`<section><h4>${esc(label)}</h4><p>${esc(value||'Not recorded yet.')}</p></section>`).join('')}</div>${['revise','superseded'].includes(decision.tone)?guideFeedback(row,'research-gap synthesis'):''}<div class="review-card-actions"><button class="secondary" type="button" data-edit="gap" data-index="${index}">${decision.tone==='revise'?'Revise &amp; resubmit':'Open synthesis'}</button></div></div></details>`;
 }
 function methodologyCard(row,index){
  const decision=guideDecision(row),owner=row.Owner||'Team member',updated=displayDate(row['Updated At']);
@@ -279,7 +280,18 @@ function renderGradeRecords(){
 function renderRecords(){
  const groups=[['problem',problemCard,'Open each problem statement to read its full scope and guide decision. Green is approved, red needs revision, yellow is awaiting review, and grey is a retained historical draft.'],['search',searchCard,'Open a search to see its keywords, date, notes and Scholar link.'],['paper',paperCard,'Open a paper to see its source links, screening reason and full publication details.'],['review',reviewCard,'Select a paper to view its full evidence. Green is approved, red needs revision, yellow is awaiting guide review, and grey means the student is still reading.'],['gap',gapCard,'Open a synthesis to compare the evidence and read the guide decision. Red entries must be corrected and resubmitted.'],['methodology',methodologyCard,'Open the methodology package to review the proposed system, data controls, baselines, evaluation and guide decision. Red entries require revision; yellow entries await review.'],['setup',setupCard,'Use one workspace record for the approved method, team repository, exact checkpoint, repeatable environment and evidence folder.'],['publication',publicationCard,'One team record makes the paper claim, closest-paper comparison, claim limits and reproducibility evidence reviewable. The guide verifies novelty and reproducibility separately.'],['draft',draftCard,'Use one tracker record per paper section. Prepare introduction, related work and methodology now; submit results, discussion and conclusion after the evidence is ready.'],['interaction',interactionCard,'Open an interaction to read the discussion, participants and next actions.']];
  groups.splice(groups.length-1,0,['result',resultCard,'Open evidence and individual analyses, then the final team synthesis. Guide feedback remains visible after resubmission.']);
- $('#records').innerHTML=groups.map(([kind,card,help])=>{const rows=shared[definitions[kind].collection]||[];return `<details ${['problem','paper','review','methodology','setup','result'].includes(kind)?'open':''}><summary>${esc(definitions[kind].title)} (${rows.length})</summary><p class="helper review-list-help">${esc(help)}</p><div class="review-list">${rows.length?rows.map(card).join(''):'<p>No shared records yet.</p>'}</div></details>`;}).join('');
+ $('#records').innerHTML=groups.map(([kind,card,help])=>{
+  const rows=shared[definitions[kind].collection]||[];
+  const entries=rows.map((row,index)=>({row,index}));
+  const current=entries.filter(item=>guideDecision(item.row).tone!=='superseded');
+  const history=entries.filter(item=>guideDecision(item.row).tone==='superseded');
+  const draw=items=>items.map(({row,index})=>{
+   const html=card(row,index);
+   return guideDecision(row).tone==='superseded'?html.replace(/<div class="review-card-actions">[\s\S]*?<\/div>/g,''):html;
+  }).join('');
+  const earlier=history.length?`<details class="record-history"><summary>Earlier records (${history.length}) · no action needed</summary><p class="helper">Keep these records as history. Use the current record above.</p><div class="review-list">${draw(history)}</div></details>`:'';
+  return `<details ${['problem','paper','review','methodology','setup','result'].includes(kind)?'open':''}><summary>${esc(definitions[kind].title)} (${current.length})</summary><p class="helper review-list-help">${esc(help)}</p><div class="review-list">${current.length?draw(current):'<p>No current records.</p>'}</div>${earlier}</details>`;
+ }).join('');
  $('#records').innerHTML+=renderGradeRecords();
  const old=(legacy.papers||[]).filter(p=>p.projectId===team.id);
  if(old.length)$('#records').insertAdjacentHTML('beforeend',`<details><summary>Earlier browser drafts (${old.length})</summary><p>Check shared records for duplicates before submitting.</p>${old.map((p,i)=>`<p>${esc(p.title)} <button data-legacy="${i}" type="button">Review old draft</button></p>`).join('')}</details>`);
@@ -317,6 +329,8 @@ $('#connect-form').onsubmit=async e=>{
 $('#research-form').onsubmit=async e=>{
  e.preventDefault();if(guideView){setMessage('#save-message','Guide view is read-only. Use the tracker for approval and feedback.');return;}const kind=activeKind,projectId=team.id;let p=formData();if(kind==='methodology'){const next=methodologyFormRecord(p);if(next.id!==p.id)renderForm(kind,next);p=next;}saveDraft(kind,p);
  if(kind==='methodology'&&p.submissionType==='Final Team Version'&&!String(p.comparison||'').trim()){setMessage('#save-message','Explain what was kept or changed from both individual drafts before submitting the final team version.');return;}
+ const existing=(shared[definitions[kind].collection]||[]).find(row=>String(row[definitions[kind].idColumn])===String(p.id));
+ if(existing&&guideDecision(existing).tone==='superseded'){setMessage('#save-message','History only. Open the current record.');return;}
  setBusy(true);setMessage('#save-message','Saving and waiting for confirmation…');
  try{const r=await request(definitions[kind].action,p,projectId);shared=r.data;connected=true;p.revision=r.record.Revision;saveDraft(kind,p);updateProgress();renderRecords();renderForm(kind,p);if(['review','problem','gap','methodology','setup','result','publication','draft'].includes(kind)){const collection=shared[definitions[kind].collection],idColumn=definitions[kind].idColumn,record=collection.find(row=>row[idColumn]===p.id);showGuideNotice(record,guideRecordLabel(kind));}setMessage('#save-message','Saved');setMessage('#connection-message','Connected. Your records are up to date.');}
  catch(error){setMessage('#save-message','Draft retained on this device. Save not confirmed: '+error.message);}finally{setBusy(false);}
@@ -331,5 +345,6 @@ $('#export-review').onclick=()=>{
 };
 $('#export-results').onclick=exportResultReport;
 $('#access-code').value=sessionStorage.getItem('capstone-code:'+team.id)||'';updateProgress();renderRecords();renderForm('problem');
+
 
 
