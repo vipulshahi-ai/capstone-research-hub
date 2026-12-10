@@ -53,6 +53,29 @@ for (const teamId of ['SoAI-092', 'LA7187', 'SoAI-424']) {
 
 console.log('Expandable record views passed for all three teams.');
 
+for (const teamId of ['SoAI-092','LA7187','SoAI-424']) {
+  const { context, element }=loadPortal();
+  context.testTeamId=teamId;
+  vm.runInContext("team=teams.find(t=>t.id===testTeamId); shared={problems:[{}],papers:Array.from({length:40},()=>({'Screening Status':'Screened',Type:'Journal'})),reviews:[],methodologies:[{'Record ID':'draft','Submission Type':'Individual Draft','Guide Approval':'Approved'}],setups:[],results:[],drafts:[]}; connected=true; updateProgress(); renderForm('setup');",context);
+  assert.match(element('#next-step').textContent,/Continue Steps 7-10 now/);
+  assert.match(element('#methodology-guidance').innerHTML,/start this workspace while the plan awaits review/);
+  assert.doesNotMatch(element('#methodology-guidance').innerHTML,/Start with the approved final methodology/);
+  assert.doesNotMatch(element('#research-form').innerHTML,/<select name="methodologyId"[^>]*required/);
+  const guidance=vm.runInContext('resultGuidance()',context);
+  assert.match(guidance,/Both students may link it/);
+  assert.match(guidance,/do not need a duplicate experiment/);
+  assert.doesNotMatch(guidance,/submitted drafts differ|Agree one final method first/);
+  vm.runInContext("showGuideNotice({'Work Status':'In progress','Guide Feedback':'Keep the real results'},'paper-draft section');",context);
+  assert.match(element('#guide-notice').innerHTML,/Ready for guide review/);
+  assert.doesNotMatch(element('#guide-notice').innerHTML,/Reading status/);
+  assert.match(element('#guide-notice').innerHTML,/Keep the real results/);
+  for (const key of ['Setup Status','Readiness Status']) {
+    context.progressRow={[key]:'In progress','Guide Feedback':'Fix this link'};
+    assert.equal(vm.runInContext('guideDecision(progressRow).tone',context),'reading');
+    assert.match(vm.runInContext('guideFeedback(progressRow)',context),/Fix this link/);
+  }
+}
+
 {
   const { context } = loadPortal();
   context.resultForReview = { 'Record ID':'analysis', Title:'Checked analysis', Owner:'Aman Kaushal', 'Record Type':'Individual Analysis', Revision:1, 'Guide Approval':'Approved', 'Source Revisions':'{"experiment":1}' };
