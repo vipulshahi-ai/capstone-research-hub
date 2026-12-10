@@ -1,7 +1,7 @@
-/* Result-analysis workflow: evidence per student, one shared conclusion. */
+/* Shared team experiment evidence, separate student analyses, one team conclusion. */
 const RESULT_TYPES=['Experiment Evidence','Individual Analysis','Final Team Synthesis'];
 const resultField=(key,label,column,type='textarea',required=true,options=[])=>({key,label,column,type,required,options});
-const RESULT_DEFINITION={title:'8 · Analyse results',action:'saveResult',collection:'results',idColumn:'Record ID',help:'Start with pilot evidence. Each student records their own work and analysis; the team submits one combined conclusion. You can submit this step while Step 7 awaits completion or guide review. Save In progress while working, then choose Submit for guide review. A valid experiment can show no improvement.',fields:[
+const RESULT_DEFINITION={title:'8 · Analyse results',action:'saveResult',collection:'results',idColumn:'Record ID',help:'Record each real experiment once. Both members can use the same team evidence. Each student adds their own analysis; the team submits one combined conclusion. You can submit this step while Step 7 awaits completion or guide review. Save In progress while working, then choose Submit for guide review. A valid experiment can show no improvement.',fields:[
  resultField('recordType','What are you recording?','Record Type','select',true,RESULT_TYPES),
  resultField('title','Short title: test or finding','Title','text'),
  resultField('workStatus','Submission status','Work Status','select',true,[['In progress','In progress — save your work'],['Submitted','Submit for guide review']]),
@@ -43,7 +43,7 @@ const RESULT_PROJECTS={
  'SoAI-424':{
   lead:'Video Learning Assistant: evaluate segmentation and timestamp retrieval separately against fixed-length chunks.',
   fields:{projectData:'Videos, development/test split, transcript permissions and frozen annotations/queries',projectEvaluation:'Boundary matching rule, retrieval hit rule, fixed-length baseline and frozen settings',projectValidity:'Per-video results, annotation agreement, segment-length effects and small-sample limits'},
-  hints:['The submitted drafts differ in detail. Agree one final method first. Aman’s draft proposes 3 development and 7 test videos; confirm the final sample before testing.','Report Boundary F1, Pk/WindowDiff and retrieval Recall@1, Recall@3/MRR under the agreed rules. Keep per-video results, not only an overall mean.','Report annotation agreement, segment lengths and random-ranking references where specified. Notes/quizzes remain secondary; do not claim measured learning gains without a learner study.'],
+  hints:['Use the current team method and saved video manifest. If the team already has results, link those runs. Do not start a second pilot just to add your individual analysis. Freeze the settings and inputs before any new test.','Report Boundary F1, Pk/WindowDiff and retrieval Recall@1, Recall@3/MRR under the agreed rules. Keep per-video results, not only an overall mean.','Report annotation agreement, segment lengths and random-ranking references where specified. Notes/quizzes remain secondary; do not claim measured learning gains without a learner study.'],
   metrics:['Boundary F1','Pk','WindowDiff','Recall@1','Recall@3','MRR','Timestamp error','Retrieval response time','Mean segment length']
  }
 };
@@ -54,7 +54,7 @@ function resultFields(data){
 }
 function resultGuidance(data={}){
  const config=RESULT_PROJECTS[team.id],final=shared.methodologies.find(r=>r['Submission Type']==='Final Team Version'&&r['Final Team Approval']==='Approved');
- return `<p class="eyebrow">RESULT ANALYSIS</p><h3>${esc(config.lead)}</h3><p>${final?'Approved final method available. Select it below.':'You can submit results while the methodology awaits review. Link the final team method when available; the guide checks the method and evidence before approval.'}</p><ol>${config.hints.map(s=>`<li>${esc(s)}</li>`).join('')}</ol><p class="helper">All steps stay open for submission. Keep Step 7 current with the repository, exact checkpoint, fixed configuration and evidence folder. A submission does not approve an earlier step.</p><p class="helper">Experiment evidence → one analysis from each student → one final team synthesis. Guide approval checks the evidence; a negative result can still be good research.</p>`;
+ return `<p class="eyebrow">RESULT ANALYSIS</p><h3>${esc(config.lead)}</h3><p>${final?'Your final team method has approval. Select it below and keep working. Do not rewrite the plan for routine code or evidence-link fixes.':'You can submit results while the methodology awaits review. Link the final team method when available; the guide checks the method and evidence before approval.'}</p><ol>${config.hints.map(s=>`<li>${esc(s)}</li>`).join('')}</ol><p class="helper">All steps stay open for submission. Keep Step 7 current with the repository, exact checkpoint, fixed configuration and evidence folder. A submission does not approve an earlier step.</p><p class="helper">Record each distinct experiment once. Both students may link it. Each student writes their own analysis and names their own code, tests or interpretation. You do not need a duplicate experiment for each student. After both analyses are submitted, agree one final team synthesis. A negative result can still be useful.</p>`;
 }
 function readMetrics(value){try{const list=typeof value==='string'?JSON.parse(value||'[]'):value;return Array.isArray(list)?list:[];}catch{return [];}}
 function metricChange(m){
@@ -95,5 +95,6 @@ function exportResultReport(){
  const rows=shared.results||[],html=`<!doctype html><meta charset="utf-8"><title>${esc(team.id)} result analysis</title><style>body{font:16px/1.6 Arial;max-width:1000px;margin:32px auto;padding:24px;color:#231b1b}h1,h2,h3{color:#8b2520}section{break-inside:avoid;margin:16px 0;border:1px solid #ddd;padding:16px}p{white-space:pre-wrap;overflow-wrap:anywhere}button{padding:12px}@media print{button{display:none}}</style><button onclick="window.print()">Print / save PDF</button><h1>${esc(team.id)} · ${esc(team.title)}</h1><p>Result analysis · exported ${esc(new Date().toLocaleString('en-IN',{timeZone:'Asia/Kolkata'}))} IST. Recorded contributions are self-reported and require guide verification.</p>${rows.map(r=>`<section><h2>${esc(r.Title)}</h2><p>${esc(r['Record Type'])} · ${esc(r.Owner)} · ${esc(guideDecision(r).label)}${resultSourcesChanged(r)?' · Source updated — recheck':''}</p>${RESULT_DEFINITION.fields.filter(f=>r[f.column]).map(f=>`<h3>${esc(f.label)}</h3><p>${esc(r[f.column])}</p>`).join('')}${resultMetricCards(r)}<h3>Guide feedback</h3><p>${esc(r['Guide Feedback']||'No feedback recorded.')}</p></section>`).join('')}`;
  const url=URL.createObjectURL(new Blob([html],{type:'text/html;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download=team.id+'-result-analysis.html';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
+
 
 
