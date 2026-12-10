@@ -54,6 +54,17 @@ for (const teamId of ['SoAI-092', 'LA7187', 'SoAI-424']) {
 console.log('Expandable record views passed for all three teams.');
 
 {
+  const { context } = loadPortal();
+  context.resultForReview = { 'Record ID':'analysis', Title:'Checked analysis', Owner:'Aman Kaushal', 'Record Type':'Individual Analysis', Revision:1, 'Guide Approval':'Approved', 'Source Revisions':'{"experiment":1}' };
+  vm.runInContext("shared.results = [{'Record ID':'experiment',Revision:2}]; shared.methodologies=[];", context);
+  const card=vm.runInContext('resultCard(resultForReview,0)',context);
+  assert.match(card,/Approved/, 'A source warning must not hide the guide decision');
+  assert.match(card,/Source updated/, 'Keep the source warning until the linked revision is refreshed');
+  context.resultForReview['Source Revisions']='{"experiment":2}';
+  assert.doesNotMatch(vm.runInContext('resultCard(resultForReview,0)',context),/Source updated/);
+}
+
+{
   const { context, element } = loadPortal();
   const original = { documentUrl: 'https://docs.google.com/document/d/team-manuscript-123/edit?usp=sharing', summary: 'Current draft' };
   const payload = context.manuscriptPayload('saveDraft', original);
