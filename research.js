@@ -77,10 +77,24 @@ function methodologyFormRecord(data){
  // A different submission type is a separate record, never an edit to the source draft.
  return saved&&savedType!==next.submissionType?{...next,id:crypto.randomUUID(),revision:0}:next;
 }
+function resultFormRecord(data){
+ const next={recordType:'Experiment Evidence',workStatus:'In progress',stage:'Pilot',execution:'Measured results',...data};
+ const saved=(shared.results||[]).find(row=>String(row['Record ID'])===String(next.id));
+ // A student's analysis is a separate record from a shared experiment or another student's work.
+ return saved&&(saved.Owner!==next.owner||saved['Record Type']!==next.recordType)?{...next,id:crypto.randomUUID(),revision:0}:next;
+}
+function resultDraftConflict(data){
+ if(data.recordType==='Experiment Evidence')return null;
+ return (shared.results||[]).find(row=>String(row['Record ID'])!==String(data.id)&&row['Record Type']===data.recordType&&(data.recordType==='Final Team Synthesis'||row.Owner===data.owner))||null;
+}
+function resultTextForExisting(data,row){
+ if(row.Owner!==data.owner||row['Record Type']!==data.recordType)throw new Error('Open the saved record first. Keep its student and record type.');
+ return {...data,id:row['Record ID'],revision:row.Revision||0};
+}
 function startNewRecord(kind){
  const previous=formData();
  drafts[draftKey(kind)+':previous']=previous;
- const next={id:crypto.randomUUID(),revision:0,owner:team.students.includes(previous.owner)?previous.owner:team.students[0],date:dateToday(),...(kind==='methodology'?{submissionType:'Individual Draft'}:{})};
+ const next={id:crypto.randomUUID(),revision:0,owner:team.students.includes(previous.owner)?previous.owner:team.students[0],date:dateToday(),...(kind==='methodology'?{submissionType:'Individual Draft'}:{}),...(kind==='result'?{recordType:previous.recordType||'Experiment Evidence',workStatus:'In progress'}:{})};
  saveDraft(kind,next);renderForm(kind,next);
  setMessage('#save-message','New record. I kept your previous form on this device.');
 }
@@ -135,11 +149,13 @@ function renderMethodologyGuidance(kind){
 function renderForm(kind,data){
  activeKind=kind;showGuideNotice(null);const d=definitions[kind];data=data||drafts[draftKey(kind)]||{id:crypto.randomUUID(),revision:0,owner:team.students[0],date:dateToday()};
  if(kind==='methodology'){const next=methodologyFormRecord(data);if(next.id!==data.id){saveDraft(kind,next);setMessage('#save-message','Separate methodology record. Your earlier submission stays unchanged.');}data=next;}
- if(kind==='result'){data={recordType:'Experiment Evidence',workStatus:'In progress',stage:'Pilot',execution:'Measured results',...data};}
+ if(kind==='result'){const next=resultFormRecord(data);if(next.id!==data.id){drafts[draftKey(kind)+':previous']={...data};saveDraft(kind,next);}data=next;}
  if(kind==='setup'){data={status:'In progress',...data};}
  if(kind==='publication'){data={status:'In progress',...data};}
  if(kind==='draft'){data={section:'Title, keywords and authors',workStatus:'In progress',...data};const manuscript=(shared.drafts||[]).find(row=>row['Document URL']);if(!data.documentUrl&&manuscript)data.documentUrl=manuscript['Document URL'];}
  const fields=kind==='result'?resultFields(data):d.fields;
+ const resultSaved=kind==='result'&&(shared.results||[]).find(row=>String(row['Record ID'])===String(data.id));
+ const resultConflict=kind==='result'?resultDraftConflict(data):null;
  $('#form-title').textContent=d.title;$('#form-help').textContent=d.help;renderMethodologyGuidance(kind);
  $('#research-form').innerHTML=`<input name="id" type="hidden" value="${esc(data.id||crypto.randomUUID())}"><input name="revision" type="hidden" value="${esc(data.revision||0)}">${kind==='methodology'?'<p class="methodology-stage">Step 6 is your study plan. You do not need finished code for plan approval. After both individual drafts have approval, agree one final team version. Create it once as a new record. If it already exists, update that record. Continue Steps 7-10 while reviews are pending.</p>':''}<div class="form-grid">${fields.map(f=>{
   const value=data[f.key]??'';let control;
@@ -153,6 +169,8 @@ function renderForm(kind,data){
   else control=`<input name="${f.key}" type="${f.type}" value="${esc(value)}" ${f.type==='number'?'min="1900" max="'+(new Date().getFullYear()+1)+'"':''} ${f.type==='url'?'placeholder="https://..."':''} ${f.required?'required':''}>`;
   return `<label class="${f.type==='textarea'?'wide':''}">${esc(f.label)}${control}</label>`;
  }).join('')}<label>Recorded by<select name="owner">${team.students.map(s=>`<option ${s===data.owner?'selected':''}>${esc(s)}</option>`).join('')}</select></label></div>
+ ${kind==='result'?`<p class="helper" role="status">${resultSaved?'Editing':'New record for'} ${esc(data.owner)} · ${esc(data.recordType)}. ${resultSaved?'Keep this record for this student and type.':'Your earlier saved records stay unchanged.'}</p>`:''}
+ ${resultConflict?`<div class="guide-notice guide-notice-pending" role="status"><strong>A saved ${esc(data.recordType)} already exists${data.recordType==='Individual Analysis'?' for '+esc(data.owner):' for this team'}.</strong><p>Keep one analysis. Open the saved record to update it. Your current text will stay on this device.</p><button type="button" id="open-existing-result" class="secondary">Open saved record</button>${resultConflict.Owner===data.owner?'<button type="button" id="use-result-text" class="secondary">Use this text to update my saved record</button>':''}</div>`:''}
  ${kind==='result'&&data.recordType==='Experiment Evidence'?metricEditor(data.metrics):''}<div class="form-actions"><button type="submit" ${busy?'disabled':''}>Save</button><button type="button" id="save-draft" class="secondary">Save draft on this device</button><button type="button" id="new-record" class="secondary">New record</button>${drafts[draftKey(kind)+':previous']?'<button type="button" id="restore-previous-draft" class="secondary">Restore previous form</button>':''}${kind==='search'?'<a id="scholar-link" target="_blank" rel="noopener noreferrer">Open Google Scholar</a>':''}</div>`;
  $('#save-draft').onclick=()=>{saveDraft(kind,formData());setMessage('#save-message','Draft saved on this device');};
  $('#new-record').onclick=()=>startNewRecord(kind);
@@ -161,6 +179,10 @@ function renderForm(kind,data){
  if(kind==='methodology')$('#research-form [name=submissionType]').onchange=()=>{const current=formData(),next=methodologyFormRecord(current);saveDraft(kind,next);renderForm(kind,next);if(next.id!==current.id)setMessage('#save-message','Separate methodology record. Your earlier submission stays unchanged. Save when ready.');};
  if(kind==='result'){
   bindMetricEditor();
+  if(resultConflict){
+   $('#open-existing-result').onclick=()=>{drafts[draftKey(kind)+':previous']=formData();openRecord(kind,resultConflict);saveDraft(kind,formData());};
+   if(resultConflict.Owner===data.owner)$('#use-result-text').onclick=()=>{const current=formData();drafts[draftKey(kind)+':previous']=current;const next=resultTextForExisting(current,resultConflict);saveDraft(kind,next);renderForm(kind,next);showGuideNotice(resultConflict,'result record');setMessage('#save-message','Your text is ready in your saved record. Check it, then choose Save.');};
+  }
   ['recordType','workStatus','owner'].forEach(name=>{$('#research-form [name='+name+']').onchange=()=>{const p=formData();saveDraft(kind,p);renderForm(kind,p);};});
  }
  if(kind==='review')$('#research-form [name=paperId]').onchange=e=>{
@@ -331,7 +353,8 @@ $('#connect-form').onsubmit=async e=>{
  catch(error){connected=false;setGuideView(false);guideAccessCode='';updateProgress();setMessage('#connection-message',error.message);}finally{setBusy(false);}
 };
 $('#research-form').onsubmit=async e=>{
- e.preventDefault();if(guideView){setMessage('#save-message','Guide view is read-only. Use the tracker for approval and feedback.');return;}const kind=activeKind,projectId=team.id;let p=formData();if(kind==='methodology'){const next=methodologyFormRecord(p);if(next.id!==p.id)renderForm(kind,next);p=next;}saveDraft(kind,p);
+ e.preventDefault();if(guideView){setMessage('#save-message','Guide view is read-only. Use the tracker for approval and feedback.');return;}const kind=activeKind,projectId=team.id;let p=formData();if(kind==='methodology'){const next=methodologyFormRecord(p);if(next.id!==p.id)renderForm(kind,next);p=next;}if(kind==='result'){const next=resultFormRecord(p);if(next.id!==p.id){drafts[draftKey(kind)+':previous']={...p};renderForm(kind,next);}p=next;}saveDraft(kind,p);
+ if(kind==='result'&&resultDraftConflict(p)){renderForm(kind,p);setMessage('#save-message','Your analysis already has a saved record. Choose Open saved record, or Use this text to update my saved record. Your draft is safe on this device.');return;}
  if(kind==='methodology'&&p.submissionType==='Final Team Version'&&!String(p.comparison||'').trim()){setMessage('#save-message','Explain what was kept or changed from both individual drafts before submitting the final team version.');return;}
  const existing=(shared[definitions[kind].collection]||[]).find(row=>String(row[definitions[kind].idColumn])===String(p.id));
  if(existing&&guideDecision(existing).tone==='superseded'){setMessage('#save-message','History only. Open the current record.');return;}
