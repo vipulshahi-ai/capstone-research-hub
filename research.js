@@ -86,7 +86,7 @@ function startNewRecord(kind){
 }
 document.querySelector('main').innerHTML=`
  <section class="project-card"><div class="project-switch"><div><p class="eyebrow">THREE TEAMS · ONE GUIDED WORKFLOW</p><h2 id="team-title"></h2></div><label>Active project<select id="team-selector">${teams.map(t=>`<option value="${t.id}">${t.id} · ${esc(t.title)}</option>`).join('')}</select></label></div>
- <p>Complete one agreed final team version, set up the reproducible workspace, then record result evidence against the same method.</p>
+ <p>Keep one team study plan. Work on code, results and the paper together. Mark unfinished work clearly.</p>
  <form id="connect-form" class="connect-row"><label>Team access code or guide key<input id="access-code" type="password" autocomplete="off" required placeholder="Enter your team code or guide key"></label><button>Load shared records</button><button id="lock-team" type="button" class="secondary">Lock session</button></form><p id="connection-message" role="status">A team code can load and save its records. The guide key opens a read-only view of any team. Form drafts stay on this device.</p></section>
  <section class="metrics" id="metrics" aria-label="Confirmed shared progress"></section>
  <section class="panel" style="margin-bottom:18px"><h2>Your next steps</h2><p id="next-step"></p><div id="assignments"></div><p class="helper">Confirm the problem and screen sources → read and review → compare evidence and agree the gap. Each student targets 15 journals + 5 conferences. Quality and relevance matter; discuss any shortfall with your guide.</p></section>
